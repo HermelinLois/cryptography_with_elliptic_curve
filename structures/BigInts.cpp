@@ -12,8 +12,6 @@
        PRIMITIVE FUNCTIONS 
 ============================ */
 
-constexpr std::size_t max_sz(std::size_t a, std::size_t b) noexcept {  return (a > b) ? a : b; }
-
 /**
  * @brief Adds the magnitudes of two BigInts without touching the sign.
  *
@@ -331,6 +329,20 @@ static void sub(BigInt<R>& res, const BigInt<A>& a, const BigInt<B>& b) {
 }
 
 
+/**
+ * @brief Computes the signed product 'res = a * b' using magnitude
+ *        multiplication and XOR sign rule, normalizing zero to '+0'.
+ *
+ * @tparam R Limb capacity of the destination 'BigInt'.
+ * @tparam A Limb capacity of the first operand 'a'.
+ * @tparam B Limb capacity of the second operand 'b'.
+ *
+ * @param[out] res Destination 'BigInt' receiving the product.
+ * @param[in]  a   First operand.
+ * @param[in]  b   Second operand.
+ *
+ * @pre 'res' must have sufficient limb capacity 'R' ('R >= a.size() + b.size()').
+ */
 template <std::size_t R, std::size_t A, std::size_t B>
 static void mul(BigInt<R>& res, const BigInt<A>& a, const BigInt<B>& b) {
     const bool a_is_larger = (abs_cmp(a, b) > 0);
@@ -341,33 +353,86 @@ static void mul(BigInt<R>& res, const BigInt<A>& a, const BigInt<B>& b) {
     res.neg_sign_ = res.is_zero() ? false : (a.neg_sign_ != b.neg_sign_);
 }
 
+
+/**
+ * @brief Computes the remainder 'res = a mod b' (truncated division sign convention,
+ *        matching the sign of dividend 'a' when non-zero).
+ *
+ * @tparam R Limb capacity of the destination remainder 'BigInt'.
+ * @tparam A Limb capacity of the dividend 'a'.
+ * @tparam B Limb capacity of the divisor 'b'.
+ *
+ * @param[out] res Destination 'BigInt' receiving the remainder.
+ * @param[in]  a   Dividend operand.
+ * @param[in]  b   Divisor operand.
+ *
+ * @pre '!b.is_zero()', and 'res' must have sufficient limb capacity 'R' for the remainder.
+ */
 template <std::size_t R, std::size_t A, std::size_t B>
 static void mod(BigInt<R>& res, const BigInt<A>& a, const BigInt<B>& b) {
-    if (num.is_zero()) { res.clear(); return; }
-    BigInt<A-B+1> q;
+    assert(!b.is_zero());
+
+    if (a.is_zero()) { res.clear(); return; }
+
+    if (abs_cmp(a, b) < 0) {
+        res = a;
+        return;
+    }
+
+    constexpr std::size_t Q = (A >= B) ? (A - B + 1) : 1;
+    BigInt<Q> q;
     abs_div(q, res, a, b);
-    res.neg_sign_ = res.is_zero()? false : a.neg_sign_;
+    
+    res.neg_sign_ = res.is_zero() ? false : a.neg_sign_;
 }
 
+
+/**
+ * @brief Computes the truncated integer quotient 'res = a / b' using magnitude
+ *        division and XOR sign rule, normalizing zero to '+0'.
+ *
+ * @tparam R Limb capacity of the destination quotient 'BigInt'.
+ * @tparam A Limb capacity of the dividend 'a'.
+ * @tparam B Limb capacity of the divisor 'b'.
+ *
+ * @param[out] res Destination 'BigInt' receiving the quotient.
+ * @param[in]  a   Dividend operand.
+ * @param[in]  b   Divisor operand.
+ *
+ * @pre '!b.is_zero()', and 'res' must have sufficient limb capacity 'R' for the quotient.
+ */
 template <std::size_t R, std::size_t A, std::size_t B>
 static void div(BigInt<R>& res, const BigInt<A>& a, const BigInt<B>& b) {
-    if (a.is_zero()) { res.reset(); return; }
+    assert(!b.is_zero());
+
+    if (abs_cmp(a, b) < 0) { res.clear(); return; }
 
     BigInt<B> r;
     abs_div(res, r, a, b);
-    res.neg_sign_ = res.is_zero() ? false : (num.neg_sign_ != denom.neg_sign_);
+    res.neg_sign_ = res.is_zero() ? false : (a.neg_sign_ != b.neg_sign_);
 }
 
-
+/**
+ * @brief Compares the signed values of 'a' and 'b' using sign and magnitude
+ *        comparison ('abs_cmp').
+ *
+ * @tparam A Limb capacity of the first operand 'a'.
+ * @tparam B Limb capacity of the second operand 'b'.
+ *
+ * @param[in] a First operand.
+ * @param[in] b Second operand.
+ *
+ * @return Negative value if 'a < b', '0' if 'a == b', positive value if 'a > b'.
+ */
 template <std::size_t A, std::size_t B>
 static int cmp(const BigInt<A>& a, const BigInt<B>& b) noexcept {
-    const bool a_neg_ = a.is_negative();
-    const bool b_neg_ = b.is_negative();
+    const bool a_neg = a.is_negative();
+    const bool b_neg = b.is_negative();
 
-    if (a_neg_ != b_neg_) return a_neg_ ? -1 : 1;
+    if (a_neg != b_neg) return a_neg ? -1 : 1;
 
-    int mag_cmp = abs_cmp(a, b);
-    return a_neg_ ? -mag_cmp : mag_cmp;
+    const int mag_cmp = abs_cmp(a, b);
+    return a_neg ? -mag_cmp : mag_cmp;
 }
 
 /* ============================
